@@ -1,11 +1,53 @@
 # Thiết kế test: Việc hằng ngày (Daily To-do)
 
-> Cập nhật: 14/12/2026.
-> **Tính năng này CHƯA được cài đặt**: chưa có code BE lẫn FE, mới có spec. Mọi "kết quả mong đợi" trong file này là **theo spec**, không phải hành vi quan sát được trên hệ thống. Chữ hiển thị, hook kiểm thử (`data-testid`, tên truy cập), các điểm còn mở (mục 8.2) phải được rà lại khi code xong, trước khi viết test Playwright.
-> Đọc trước: [project-overview.md](project-overview.md) (tổng quan), [00-test-object.md](00-test-object.md) (phạm vi), [01-test-strategy.md](01-test-strategy.md) (chiến lược, quy ước).
-> Căn cứ: [daily-todo-requirements.md](../../task-management-be/docs/specs/daily-todo-requirements.md) (bản 14/12/2026: việc hằng ngày là Task thường, bảng `daily_todos` riêng đã bị bỏ). Bản đã đồng bộ với spec sau khi BA chốt các điểm mơ hồ và thêm quyết định D16 đến D24 (mục 8 liệt kê cái đã chốt và cái còn mở).
-> Kế hoạch triển khai: [daily-todo-tasks.md](../../task-management-be/docs/specs/daily-todo-tasks.md) (PM viết lại ngày 14/12/2026 theo spec mới, task T0 đến T17, chia MVP và phần có điều kiện; test lead phụ trách T14 đến T17). Chỉ tham khảo phân công và thứ tự; **luật nghiệp vụ lấy từ spec**.
+> Cập nhật: 14/12/2026 (thiết kế), rà lại với code ngày 21/12/2026 ở **mục 0** (đọc mục 0 trước: một số test case đã lệch với giao diện và múi giờ hiện tại).
+> **Tính năng đã có code (BE và FE, 15/12/2026) nhưng chưa ai chạy thử trên trình duyệt và chưa có test Playwright.** Mọi "kết quả mong đợi" trong file này vẫn là **theo spec**, không phải hành vi đã quan sát trên hệ thống. Test BE do dev viết nằm ở `DailyTaskTest` (xem mục 5.20 cho phần vòng 2). Chữ hiển thị, hook kiểm thử (`data-testid`, tên truy cập), các điểm còn mở (mục 8.2) phải được rà lại khi code xong, trước khi viết test Playwright.
+> Đọc trước: [project-overview.md](../project-overview.md) (tổng quan), [00-test-object.md](../00-test-object.md) (phạm vi), [01-test-strategy.md](../01-test-strategy.md) (chiến lược, quy ước).
+> Căn cứ: [daily-todo-requirements.md](../../../task-management-be/docs/specs/daily-todo-requirements.md) (bản 14/12/2026: việc hằng ngày là Task thường, bảng `daily_todos` riêng đã bị bỏ). Bản đã đồng bộ với spec sau khi BA chốt các điểm mơ hồ và thêm quyết định D16 đến D24 (mục 8 liệt kê cái đã chốt và cái còn mở).
+> Kế hoạch triển khai: [daily-todo-tasks.md](../../../task-management-be/docs/specs/daily-todo-tasks.md) (PM viết lại ngày 14/12/2026 theo spec mới, task T0 đến T17, chia MVP và phần có điều kiện; test lead phụ trách T14 đến T17). Chỉ tham khảo phân công và thứ tự; **luật nghiệp vụ lấy từ spec**.
 > Quy ước ghi tham chiếu: `FR-n` và `AC` là mục 4 của spec, `§n` là mục n của spec, `§10 UI#n` là kịch bản giao diện thứ n ở mục 10 của spec, `Dn` là quyết định ở mục 12, `Rn` là rủi ro ở mục 14.
+
+## 0. Rà lại với code ngày 21/12/2026 (đọc trước các mục sau)
+
+File này viết theo spec ngày 14/12 và phản hồi vòng 2 ngày 15/12. Đối chiếu với code FE hiện tại (`task-management-fe`, commit `6978a86`), màn `/daily` và cách tính ngày đã đổi ở các điểm dưới đây. **Chỗ nào xung đột với các mục 1 đến 8, mục này thắng** cho tới khi test được chạy thử trên hệ thống thật. Mọi điều trong mục này rút từ đọc code và chuỗi `messages/vi/daily.json`, **chưa chạy trên trình duyệt**.
+
+### 0.1. Múi giờ: `timezoneId` của trình duyệt không còn quyết định ngày
+
+FE tính "hôm nay", gom ngày và gửi `utc_offset` theo **múi giờ ứng dụng** (`APP_TIMEZONE`, mặc định `Asia/Ho_Chi_Minh`; `src/lib/time.ts`: `nowInApp`, `appUtcOffset`), không theo múi giờ trình duyệt. `fetchDailyTasks` luôn gửi `utc_offset = appUtcOffset()` (420 với mặc định). Múi giờ ứng dụng là biến build của FE (`NEXT_PUBLIC_APP_TIMEZONE`), không đặt riêng được cho từng test. Hệ quả:
+
+- Mục 3.4 (3 dòng đầu), mục 4.2, mục 4.5 và TC-DLY-030, 031, 032 dựa vào việc đổi `timezoneId` để đổi ngày: **không còn đúng**. Cặp mốc `16:59:59Z` và `17:00:00Z` luôn rơi vào hai ngày liền kề vì offset luôn là 420, trình duyệt ở đâu cũng vậy.
+- **TC-DLY-030 được thay bằng TC-DLY-102** (loại A: đồng hồ thật, chỉ ghi đè `timezoneId`; không cần seed; vẫn P0). **TC-DLY-031 và 032 hủy**: E2E không có cách nào đưa offset khác 420 vào FE. Biên offset (âm, +14, ±840, 841) do PHPUnit giữ: TC-DLY-051, `DailyTaskTest::test_the_day_follows_utc_offset` và `test_paging_respects_the_offset_on_the_cursor`.
+- Mọi chỗ trong file này ghi "giờ địa phương", "23:59 địa phương" đọc là **giờ ở múi giờ ứng dụng**. Khi cài `page.clock` (TC-DLY-029, 071), tính thời điểm theo múi giờ đó (23:59 ở UTC+7 là 16:59 UTC).
+- Loại B còn lại sau khi bỏ 030 đến 032: 007, 033, 034, 035, 036, 070, 071, 072 và các test case vòng 2 cần ngày cũ (081, 097; TC-100 đã thay bằng TC-103 đến 105).
+
+### 0.2. Giao diện `/daily` đã đổi so với bản thiết kế
+
+| Nội dung trong file này | Code hiện tại | Test case bị ảnh hưởng |
+|---|---|---|
+| Dải 7 ngày `daily-week` trên `/daily` (mục 4.7 hàng "Dải tuần", TC-091, TC-100) | **Không còn trên `/daily`.** Thay bằng thẻ thống kê `daily-stats` gồm 4 ô: "Tuần này" (phần trăm và `Đã xong {done}/{total} công việc`), "Chuỗi ngày" (`{n} ngày`, kèm "Dài nhất trong 16 tuần"), "Đã bấm giờ hôm nay" (kèm tổng tuần), và heatmap "16 tuần gần nhất" (`daily-heatmap`, mỗi ô `daily-heat-cell` có `data-date` và `aria-label` dạng `T2 14/12: đã xong 3/5`; ô ngày không có việc bị `disabled` trừ hôm nay). `daily-week-today` và `daily-week-day` **chỉ còn ở khối Dashboard** (TC-096 đến 098 vẫn dùng được). Khi đang lọc, thẻ thống kê ẩn | TC-100 viết lại thành TC-103 đến 105. TC-091: thay `daily-week` bằng `daily-stats`. Thêm TC-103 đến 105 |
+| Ngày cũ nằm rời trong cột phải (TC-007, 033 đến 036, 072) | Ngày cũ **gom theo tháng**: `daily-month` (`data-month="YYYY-MM"`) với nút `daily-month-toggle` (`aria-expanded`). Hai tháng mới nhất mở sẵn, tháng cũ hơn thu gọn; khi có bộ lọc thì mở hết. Thẻ ngày cũ vẫn thu gọn sẵn bên trong | TC-007, 033 đến 036, 072: thẻ ngày cũ chỉ thấy khi tháng chứa nó đang mở; thêm TC-106 |
+| Tiến độ thẻ ngày cũ đọc `Đã hoàn thành 3/5 công việc` (TC-007) | Thẻ ngày cũ **chỉ hiện chữ `3/5`**; câu đầy đủ nằm ở `aria-label` của `daily-progress` (kiểm bằng `toHaveAccessibleName`). Thẻ Hôm nay vẫn hiện đủ câu. `progressbar` và `aria-valuenow`: thẻ Hôm nay là vòng tròn khi có việc; thẻ ngày cũ là thanh chỉ khi tiến độ từ 1% đến 99% (không có ở 0% và 100%) | TC-004, 005, 007, 068, 101 |
+| "Cả trang không có dòng tổng chung nào" (TC-007) | Thẻ `daily-stats` có tổng tuần và chuỗi ngày. Đúng chỉ khi nói về các **thẻ ngày**: không có dòng tổng chung trong thẻ ngày | TC-007 bước (1) |
+| Thẻ Hôm nay là một danh sách, tick xong dòng vẫn ở chỗ cũ (TC-004, 005, 006, 019, 022) | Thẻ Hôm nay chia hai mục: **"Cần làm · n"** và **"Đã xong · n"**. Việc vừa tick **chuyển xuống mục Đã xong**, mục này **thu gọn sẵn** (`daily-done-toggle`, `aria-expanded="false"`; khi thu gọn chỉ hiện tên các việc nối bằng dấu phẩy). Ô thêm việc nằm giữa hai mục. Bộ lọc `daily-filter` (Tất cả / Chưa xong / Đã xong, `daily-filter-all|open|done`) chỉ có khi Hôm nay đang mở và có việc; chọn "Đã xong" thì mục Đã xong tự mở | TC-004 (bước 3 và 4), 005, 006, 019, 022, 099: sau khi tick, mở `daily-done-toggle` rồi mới kiểm checkbox đã tick; "không đổi vị trí" (TC-022) chỉ đúng với việc chưa tick và với ngày cũ; thêm TC-107 |
+
+Spec đã theo kịp code ở các điểm trên (FR-17 gom theo tháng, FR-20 thẻ thống kê và mục Cần làm / Đã xong, vòng 3); **file này mới là bên chậm**. Spec còn **tự mâu thuẫn**: mục 2 và mục 13 vẫn ghi không làm tổng tuần, tổng tháng và chuỗi ngày, trong khi FR-20 có "Tuần này" và "Chuỗi ngày". Theo FR-20 vì khớp code; đề nghị BA sửa mục 2 và 13. Phần còn lại của mục 5 (ô thêm nhiều dòng, sửa tại chỗ, nút chi tiết, nút timer, tìm và lọc theo ngày, khối Dashboard) khớp với code về hook và hành vi ở mức đã đọc.
+
+### 0.3. Test case thay thế và bổ sung
+
+Các test case dưới đây theo **code hiện tại**, chưa chạy trên trình duyệt. ID nối tiếp mục 5.20.
+
+| ID | Tên (hành vi mong đợi) | Ưu tiên · Tầng · Tag | Dữ liệu / tiền điều kiện | Các bước | Kết quả mong đợi | Tham chiếu | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| TC-DLY-102 | "Hôm nay" và thẻ ngày theo múi giờ ứng dụng, không theo múi giờ trình duyệt (thay TC-030) | P0 · E2E<br>`@p0` | `A` (đồng hồ thật, không dùng `page.clock`). User mới; một việc `Review chapter 4` tạo bằng API. Helper chọn `timezoneId` của trình duyệt trong hai múi giờ `Pacific/Pago_Pago` (UTC−11) và `Pacific/Kiritimati` (UTC+14) là cái **đang cho ngày khác** ngày ở UTC+7 (luôn có ít nhất một: Pago_Pago khác ngày khi giờ ở UTC+7 trước 18:00, Kiritimati khi từ 17:00) | (1) Mở `/daily`. (2) Bắt request `GET .../task/daily` | (1) Đúng một thẻ có chip `Hôm nay`, chip ngày là `DD/MM/YYYY` của ngày hiện tại **ở UTC+7**, `daily-day[data-date]` bằng ngày đó, chứa `Review chapter 4`. Không có thẻ nào mang ngày của múi giờ trình duyệt. (2) Query có `utc_offset=420` | §6, FR-2, R1 | Thay TC-030. Biên `16:59:59Z`/`17:00:00Z` ở PHPUnit TC-051. Nếu môi trường test đặt `NEXT_PUBLIC_APP_TIMEZONE` khác mặc định thì đổi `420` và múi giờ tham chiếu cho khớp (00-test-object, câu hỏi 10) |
+| TC-DLY-103 | Thẻ "Tuần này" cập nhật theo tick | P1 · E2E<br>`@p1` | `A`. User mới; 4 việc hôm nay tạo bằng API | (1) Mở `/daily`. (2) Tick 2 việc. (3) Tick nốt 2 việc còn lại | (1) `daily-stats` ở ô "Tuần này": `0%`, `Đã xong 0/4 công việc`. (2) `50%`, `Đã xong 2/4 công việc`. (3) `100%`, `Đã xong 4/4 công việc`; ô "Chuỗi ngày" là `1 ngày` | FR-20 (stats strip, vòng 3) | Tuần tính từ thứ Hai tới hôm nay theo múi giờ ứng dụng; chạy ngày nào cũng có "hôm nay" trong tuần nên không phụ thuộc thứ. Spec chỉ đặt hook `daily-stats`, `daily-heatmap`, `daily-heat-cell`: từng ô "Tuần này" và "Chuỗi ngày" phải lấy theo chữ trong `daily-stats`, hoặc đề nghị dev thêm hook |
+| TC-DLY-104 | Chuỗi ngày: ngày xong hết cộng vào chuỗi, hôm nay chưa có việc không làm đứt chuỗi | P1 · E2E<br>`@p1` | `D`. User mới; tạo 2 việc bằng API, tick cả hai; **sau đó** dời đồng hồ trình duyệt sang **ngày hôm sau** (cùng tuần, tránh qua thứ Hai) | (1) Mở `/daily` | (1) Ô "Chuỗi ngày" là `1 ngày`: hôm qua xong hết thì cộng, hôm nay không có việc nên không cộng và không làm đứt. Thẻ hôm qua có chip `Hôm qua` và `2/2` | FR-20 (Streak) | Không thêm việc bằng giao diện sau khi dời đồng hồ (mục 4.2). Chỉ kiểm ô "Chuỗi ngày", không kiểm "Tuần này" vì qua thứ Hai là tuần mới. Ca "hôm nay còn việc chưa xong vẫn giữ chuỗi" và "ngày không có việc ở giữa không đứt chuỗi" cần nhiều ngày cũ: loại B |
+| TC-DLY-105 | Heatmap 16 tuần: ô hôm nay có mặt, ô ngày tương lai trống, bấm ô mở đúng thẻ | P1 · E2E<br>`@p1` | Phần (1) đến (3) loại `A`. Phần (4) loại **B** (seed: một ngày cũ trong 14 ngày gần nhất, một ngày cũ hơn 14 ngày) | (1) Mở `/daily` với 2 việc hôm nay, tick 1. (2) Đọc `daily-heat-cell` của hôm nay. (3) Bấm ô đó. (4) Bấm ô của ngày đã tải; rồi ô của ngày **chưa** tải (cũ hơn 14 ngày có việc) | (1) `daily-heatmap` có mặt; có `daily-heat-cell` với `data-date` là hôm nay; không có `daily-heat-cell` nào có `data-date` sau hôm nay. (2) `aria-label` của ô hôm nay dạng `T2 14/12: đã xong 1/2`. (3) Cuộn tới thẻ Hôm nay. (4) Ngày đã tải: tháng và thẻ của nó mở rộng, cuộn tới. Ngày chưa tải: tự đặt `Từ ngày` = `Đến ngày` = ngày đó, chỉ còn thẻ ngày đó (thẻ thống kê ẩn vì đang lọc) | FR-20 (heat map) | Ô ngày không có việc (trừ hôm nay) bị `disabled`. Phần (4) phụ thuộc helper seed (00-test-object, câu hỏi 7) |
+| TC-DLY-106 | Ngày cũ gom theo tháng: hai tháng mới nhất mở sẵn, tháng cũ hơn thu gọn, bấm tiêu đề tháng đổi trạng thái | P2 · E2E<br>`@p2` | Loại **B** (seed): việc ở ba tháng liên tiếp, ví dụ tháng hiện tại, tháng trước và 2 tháng trước | (1) Mở `/daily`. (2) Bấm `daily-month-toggle` của tháng cũ nhất. (3) Bấm lại | (1) Có 3 `daily-month` theo `data-month` giảm dần; hai tháng đầu `aria-expanded="true"`, tháng thứ ba `false` (thẻ ngày của tháng thứ ba không thấy). (2) Mở, thấy thẻ ngày (vẫn thu gọn). (3) Đóng lại | FR-17 (gom theo tháng) | Phụ thuộc seed. Chỉ kiểm `aria-expanded` và việc thẻ ngày có hiện hay không, không kiểm chiều cao |
+| TC-DLY-107 | Thẻ Hôm nay chia "Cần làm" và "Đã xong": tick chuyển dòng xuống mục Đã xong (thu gọn sẵn), bỏ tick chuyển lên | P1 · E2E<br>`@p1` | `A`. User mới; 3 việc hôm nay `Review chapter 4`, `Write test plan`, `Gym` (API) | (1) Mở `/daily`. (2) Tick `Gym`. (3) Bấm `daily-done-toggle`. (4) Chọn bộ lọc `Chưa xong`. (5) Chọn bộ lọc `Đã xong`. (6) Chọn `Tất cả`, bỏ tick `Gym` | (1) `Cần làm · 3`, chưa có mục Đã xong. (2) `Cần làm · 2`, `Đã xong · 1` thu gọn (`aria-expanded="false"`) kèm chữ `Gym` ở dòng tóm tắt; `Đã hoàn thành 1/3 công việc`. (3) Mở, thấy checkbox `Gym` đã tick. (4) Chỉ 2 việc chưa xong, không có mục Đã xong; tiến độ vẫn `1/3`. (5) Chỉ `Gym`, mục Đã xong tự mở, ô thêm việc ẩn; tiến độ vẫn `1/3`. (6) `Cần làm · 3`, mục Đã xong biến mất, `0/3`, ô thêm việc có lại | FR-20 (Today sections, view filter) | Ảnh hưởng TC-004, 005, 006, 019 (mục 0.2). Thứ tự trong "Cần làm" vẫn theo thời gian tạo. Bộ lọc không đổi tiến độ; khi một chế độ xem không có dòng nào thì hiện `Không có công việc nào trong chế độ xem này.` |
+
+### 0.4. Số liệu sau khi rà
+
+TC-DLY-030 chuyển thành TC-102; TC-031 và 032 hủy; TC-100 được thay bằng TC-103 đến 105; thêm TC-106 và 107. Tổng toàn tài liệu: 101 − 4 (030, 031, 032, 100) + 6 (102 đến 107) = **103 test case**; P0 vẫn **18** (030 thành 102). Số E2E: 73 → 75. Các bảng tổng hợp ở mục 5.19 và 5.20 và ma trận mục 6 **chưa** cập nhật theo số này.
 
 ## 1. Mục đích, căn cứ, phạm vi
 
@@ -68,7 +110,7 @@ Spec mục 12 còn 4 quyết định chưa được chủ sản phẩm xác nh�
 
 ## 2. Phân tầng test
 
-Theo nguyên tắc một quy tắc chỉ kiểm tra chi tiết ở **một** tầng ([01-test-strategy.md](01-test-strategy.md), mục 2). Lưu ý: **FE không có khung unit test** (`package.json` của FE chỉ có `dev`, `build`, `start`, `lint`), nên quy tắc chỉ nằm ở FE (tách dòng khi dán, giới hạn 50 ở FE, tính "Hôm nay", rollover, chữ hiển thị) chỉ có E2E và thủ công để kiểm tra.
+Theo nguyên tắc một quy tắc chỉ kiểm tra chi tiết ở **một** tầng ([01-test-strategy.md](../01-test-strategy.md), mục 2). Lưu ý: **FE không có khung unit test** (`package.json` của FE chỉ có `dev`, `build`, `start`, `lint`), nên quy tắc chỉ nằm ở FE (tách dòng khi dán, giới hạn 50 ở FE, tính "Hôm nay", rollover, chữ hiển thị) chỉ có E2E và thủ công để kiểm tra.
 
 ### 2.1. Quy tắc → tầng
 
@@ -76,7 +118,7 @@ Theo nguyên tắc một quy tắc chỉ kiểm tra chi tiết ở **một** t�
 |---|---|---|---|
 | Luật phạm vi 4 điều kiện, `total`/`done` (FR-1, FR-4) | **Toàn bộ ma trận** bảng quyết định (TC-049, 050, 052) | 1 ca đại diện đọc qua giao diện (TC-001, 002); hiệu ứng "rời danh sách" khi giao người (TC-023, 024, 026) | |
 | Thế nào là "người được giao khác": mọi dòng `task_user`, người dùng đã xóa mềm không tính (§3.3, D19) | **Tầng duy nhất** (TC-075; không dựng được người dùng đã xóa mềm qua giao diện) | | |
-| Gom ngày theo `utc_offset`, giá trị hợp lệ (§6) | Mặc định 0, `420`, `-300`, `±840`, `841`, `abc`, `330`; mốc `16:59:59`/`17:00:00` (TC-051) | FE gửi đúng dấu và đúng offset: mốc nửa đêm ở 3 múi giờ (TC-030 đến 032) | |
+| Gom ngày theo `utc_offset`, giá trị hợp lệ (§6) | Mặc định 0, `420`, `-300`, `±840`, `841`, `abc`, `330`; mốc `16:59:59`/`17:00:00` (TC-051) | FE gửi đúng dấu và đúng offset: hôm nay theo múi giờ ứng dụng (TC-102; TC-030 đến 032 đã thay hoặc hủy, mục 0.1) | |
 | Phân trang theo ngày: `limit` 1–60, `before`, `next_before`; quét từng chunk K = 1.000 (FR-2, §5.1, §6.3) | 20 ngày, đúng 14, ngày thưa, `limit`/`before` sai; biên chunk (TC-053, 076) | Nút "Tải thêm ngày cũ hơn" xuất hiện/ẩn đúng, nối trang, làm mới nhiều trang, tải thêm bị lỗi (TC-033 đến 036, 072) | |
 | Thứ tự trong ngày: `id` tăng dần; `created_at` không giảm, trùng giây thường gặp nhưng không đảm bảo (§5.2, D10) | TC-054, 078 | Thứ tự dòng theo lần dán, giữ nguyên sau khi tải lại (TC-012) | |
 | Tạo hàng loạt: mặc định (TODO, `project_id` null, giao riêng mình, `position` 0), tất cả hoặc không (kể cả khi một lần `create()` giữa lô lỗi), 1–50 tiêu đề, 255/256 ký tự, `created_at`/`created_by` bị bỏ qua (§5.2) | TC-057, 058, 059, 074, 077 | Dán mẫu (TC-012); 1 ca lỗi 422 đại diện bằng giả lập: thông báo hiện và danh sách không đổi (TC-017) | |
@@ -204,9 +246,9 @@ Trạng thái của thẻ ngày theo (X, Y): **S0** Y = 0 (chỉ thẻ Hôm nay 
 
 | Mốc | Dữ liệu | Kết quả mong đợi | TC |
 |---|---|---|---|
-| 23:59:59 → 00:00:00 địa phương, UTC+7 | `16:59:59Z` và `17:00:00Z` | Hai ngày liền kề; ở múi giờ UTC thì cùng một ngày | 030 |
-| Offset âm (UTC−5) | `04:59:59Z` và `05:00:00Z` | Hai ngày liền kề; ở UTC cùng một ngày. Bắt lỗi nhầm dấu offset | 031 |
-| Offset lớn nhất +14 (840) | `09:59:59Z` và `10:00:00Z` | Hai ngày liền kề; FE gửi 840 không bị 422 | 032 |
+| 23:59:59 → 00:00:00 ở múi giờ ứng dụng (UTC+7) | `16:59:59Z` và `17:00:00Z` | Hai ngày liền kề **dù trình duyệt ở múi giờ nào** (mục 0.1). Biên chi tiết: PHPUnit | 102 (thay 030), 051 |
+| Offset âm (UTC−5) | `04:59:59Z` và `05:00:00Z` | **Hủy ở E2E** (FE luôn gửi offset của múi giờ ứng dụng, mục 0.1); bắt lỗi nhầm dấu offset ở PHPUnit | ~~031~~, 051 |
+| Offset lớn nhất +14 (840) | `09:59:59Z` và `10:00:00Z` | **Hủy ở E2E**, như trên; BE chấp nhận 840 ở PHPUnit | ~~032~~, 051 |
 | Biên `utc_offset` ±840, 841, `abc`, 330 | | PHPUnit (không có múi giờ thật nào ở −840; thấp nhất là −12:00 = −720) | 051 |
 | Đồng hồ trình duyệt 23:59 → 00:01 rồi tab nhận sự kiện `focus` của cửa sổ, hoặc `visibilitychange` của tài liệu (D22) | Việc của ngày hôm trước | Chip "Hôm nay" chuyển sang thẻ mới rỗng, mở rộng, có ô thêm; thẻ cũ thành "Hôm qua" và **vẫn mở rộng**; chữ gõ dở ở ô cũ bị bỏ | 029 |
 | Mỗi thẻ giữ trạng thái mở/thu gọn của riêng mình qua nửa đêm | Thẻ người dùng đã thu gọn hoặc mở rộng trước nửa đêm | Giữ nguyên sau khi đổi ngày | 071 |
@@ -263,13 +305,13 @@ Danh sách `/daily`, Dashboard và `/tasks*` gộp theo tài khoản, nên **m�
 
 | Loại | Dữ liệu | Đồng hồ | Dùng cho | Ký hiệu |
 |---|---|---|---|---|
-| **A** | Việc tạo bằng API hoặc giao diện, `created_at` = giờ thật của server | **Đồng hồ thật**, không dùng `page.clock`. "Hôm nay" là ngày thật theo `timezoneId` | Mọi luồng tạo/tick/sửa/xóa/dán trên thẻ Hôm nay | `A` |
+| **A** | Việc tạo bằng API hoặc giao diện, `created_at` = giờ thật của server | **Đồng hồ thật**, không dùng `page.clock`. "Hôm nay" là ngày thật theo **múi giờ ứng dụng** (mục 0.1) | Mọi luồng tạo/tick/sửa/xóa/dán trên thẻ Hôm nay | `A` |
 | **D** | Việc tạo bằng API với đồng hồ thật, **xong rồi mới** dời đồng hồ **trình duyệt** (`page.clock`) sang ngày hôm sau hoặc qua nửa đêm; không cần helper seed | `page.clock` chỉ cài khi mở trang | **Tối đa một ngày cũ** ("Hôm qua"): nhãn Hôm qua, tick/sửa/xóa ở ngày cũ, không mang việc sang ngày sau, rollover | `D` |
 | **B** | Việc **seed trực tiếp vào DB** với `created_at` tường minh (mục 4.4) | `page.clock` cố định ngày giả của trình duyệt (gợi ý: 14/12/2026 10:00 giờ địa phương) | Nhiều ngày cũ, phân trang, mốc `16:59:59`/`17:00:00`, ngày tương lai | `B` |
 
 **Không trộn trong một test.** Lý do: `page.clock` chỉ đổi giờ trình duyệt, không đổi giờ server (01-test-strategy, mục 7). Nếu dời đồng hồ trình duyệt rồi thêm việc bằng giao diện, server vẫn đóng dấu giờ thật, việc rơi vào thẻ của ngày thật chứ không phải "Hôm nay" giả. Hệ quả cho loại D và B: **không thêm việc bằng giao diện sau khi đã dời đồng hồ**.
 
-**Bảo vệ gần nửa đêm (loại A và D).** Nếu test chạy sát 00:00 giờ địa phương của `timezoneId` (gợi ý ±5 phút), việc vừa tạo có thể nhảy sang thẻ ngày mới giữa chừng và test chập chờn. Helper đầu test nên bỏ qua có ghi chú (hoặc chờ qua mốc) trong khoảng này. Trên CI, múi giờ máy chạy khác `timezoneId` nên mốc 00:00 địa phương đổi chỗ (ví dụ `Asia/Ho_Chi_Minh` là 17:00 UTC).
+**Bảo vệ gần nửa đêm (loại A và D).** Nếu test chạy sát 00:00 ở múi giờ ứng dụng (gợi ý ±5 phút), việc vừa tạo có thể nhảy sang thẻ ngày mới giữa chừng và test chập chờn. Helper đầu test nên bỏ qua có ghi chú (hoặc chờ qua mốc) trong khoảng này. Mốc 00:00 đó **không phụ thuộc máy chạy test** (máy CI ở múi giờ nào cũng vậy): với mặc định `Asia/Ho_Chi_Minh` là 17:00 UTC.
 
 ### 4.3. Helper tạo dữ liệu nền qua API (đã có)
 
@@ -292,9 +334,9 @@ Dựng dữ liệu nền bằng **`POST /api/tasks` (đã có)**, không dùng e
 
 ### 4.4. Phụ thuộc chưa có: helper seed `created_at`
 
-Spec nói rõ: không có API đặt `created_at` (§6.1, R9), và §10 giao cho dev và test lead thống nhất một helper (factory, seeder hoặc SQL). **Chưa có.** Cần chốt trước khi viết nhóm test loại B (11 test case: 007, 030 đến 036, 070 đến 072). Nhóm loại D (5 test case: 008, 026, 028, 029, 069) **không cần seed**. Xem mục 7.
+Spec nói rõ: không có API đặt `created_at` (§6.1, R9), và §10 giao cho dev và test lead thống nhất một helper (factory, seeder hoặc SQL). **Chưa có.** Cần chốt trước khi viết nhóm test loại B (8 test case sau mục 0.1: 007, 033 đến 036, 070 đến 072; TC-030 đến 032 đã chuyển hoặc hủy). Nhóm loại D (5 test case: 008, 026, 028, 029, 069) **không cần seed**. Xem mục 7.
 
-Kế hoạch của PM ([daily-todo-tasks.md](../../task-management-be/docs/specs/daily-todo-tasks.md), mục "E2E seed helper", T4 và T15) so sánh các phương án và **đề xuất lệnh artisan phía BE** (dev làm, T4) kèm **helper phía Playwright** gọi lệnh đó (test lead làm, T15), dùng loại D ở mọi chỗ một ngày cũ là đủ. Đây là đề xuất chưa làm: chưa có lệnh, chưa có helper. Hợp đồng đề xuất chỉ tạo **task cá nhân chưa giao ai** với `title`, `created_at` (UTC) và `status` chọn trước, nên test cần project hoặc người được giao khác phải dựng thêm bằng API hoặc bằng drawer sau khi seed (TC-026 làm vậy). Hợp đồng cuối cùng do dev và test lead chốt; file này chỉ đòi các điều sau:
+Kế hoạch của PM ([daily-todo-tasks.md](../../../task-management-be/docs/specs/daily-todo-tasks.md), mục "E2E seed helper", T4 và T15) so sánh các phương án và **đề xuất lệnh artisan phía BE** (dev làm, T4) kèm **helper phía Playwright** gọi lệnh đó (test lead làm, T15), dùng loại D ở mọi chỗ một ngày cũ là đủ. Đây là đề xuất chưa làm: chưa có lệnh, chưa có helper. Hợp đồng đề xuất chỉ tạo **task cá nhân chưa giao ai** với `title`, `created_at` (UTC) và `status` chọn trước, nên test cần project hoặc người được giao khác phải dựng thêm bằng API hoặc bằng drawer sau khi seed (TC-026 làm vậy). Hợp đồng cuối cùng do dev và test lead chốt; file này chỉ đòi các điều sau:
 
 - Chèn **một lượt** nhiều việc (có test cần 16 ngày), `created_at` bất kỳ kể cả ngày trong "tương lai" của trình duyệt (TC-070), `status` chọn được.
 - Trả về `id` để dọn, chỉ ghi cho đúng tài khoản test được chỉ định.
@@ -305,9 +347,9 @@ Các phương án khác (route chỉ dành cho test, nối MySQL trực tiếp t
 ### 4.5. `timezoneId`, `locale`, đồng hồ
 
 - `locale: 'vi-VN'` (mặc định cho mọi test); test `@i18n` chạy thêm ở `en`.
-- `timezoneId` mặc định cho Daily: **`Asia/Ho_Chi_Minh`** (UTC+7, không DST; đề xuất, 01-test-strategy chưa chọn múi giờ cụ thể). Test múi giờ ghi đè riêng từng test bằng `test.use({ timezoneId })`: `UTC`, `America/Bogota` (UTC−5), `Pacific/Kiritimati` (UTC+14). Chọn múi giờ **không DST** để kết quả không phụ thuộc ngày chạy.
-- Ở Daily, `timezoneId` quyết định việc nào nằm ở thẻ ngày nào (FE gửi `dayjs().utcOffset()`), không chỉ là cách hiển thị.
-- Ngày "hôm nay" của test A: tính từ giờ thật theo `timezoneId` (ví dụ `new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())` ra `DD/MM/YYYY`).
+- `timezoneId` mặc định cho Daily: **`Asia/Ho_Chi_Minh`** (UTC+7, không DST), trùng múi giờ ứng dụng mặc định cho dễ đọc. Chỉ **TC-DLY-102** ghi đè bằng `test.use({ timezoneId })` (`Pacific/Pago_Pago` hoặc `Pacific/Kiritimati`) để chứng minh ngày **không** đổi theo trình duyệt. Chọn múi giờ **không DST** để kết quả không phụ thuộc ngày chạy.
+- Ở Daily, việc nào nằm ở thẻ ngày nào do **múi giờ ứng dụng** quyết định (FE gửi `appUtcOffset()`, 420 với mặc định), **không** phải `timezoneId` (mục 0.1). Môi trường test phải đặt `NEXT_PUBLIC_APP_TIMEZONE` (FE, lúc build) bằng `APP_TASK_TIMEZONE` (BE).
+- Ngày "hôm nay" của test A: tính từ giờ thật **theo múi giờ ứng dụng** (ví dụ `new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())` ra `DD/MM/YYYY`).
 - `page.clock` (test B và D): cài **trước** `page.goto`; rollover dùng tua đồng hồ rồi phát sự kiện. FE tính lại "Hôm nay" khi cửa sổ nhận `focus` và khi tài liệu nhận `visibilitychange` (FR-12, D22): TC-029 chạy cả hai sự kiện, không có bộ đếm giờ nào khác.
 
 ### 4.6. Dọn dữ liệu
@@ -328,6 +370,13 @@ Spec §7 và D24 **bắt buộc** các hook sau (tên truy cập trước, `data
 | Biểu tượng "đã xong tất cả" | `getByTestId('daily-all-done')`, tên truy cập `Đã xong tất cả`/`All done` | `data-testid="daily-all-done"` kèm tên truy cập `daily.allDone`; chỉ có khi X = Y > 0, không chỉ là tooltip |
 | Nút mở rộng/thu gọn | `getByRole('button', { name })`, kiểm tra `aria-expanded` | `aria-label` `daily.expand`/`daily.collapse` và `aria-expanded` |
 | Dòng việc | `getByTestId('daily-row')` | `daily-row` |
+| Ô tìm kiếm, ngày bắt đầu, ngày kết thúc (vòng 2) | `getByTestId('daily-search')`, `daily-from`, `daily-to` (là chính thẻ `input`) | Spec FR-14 |
+| Xóa bộ lọc, không có kết quả (vòng 2) | `getByTestId('daily-clear-filters')`, `getByTestId('daily-no-results')` | Spec FR-14 |
+| Tiêu đề dòng và ô sửa tại chỗ (vòng 2) | `getByTestId('daily-title')` (hiển thị), `getByTestId('daily-title-input')` (đang sửa) | Spec FR-15 |
+| Nút chi tiết khi hover (vòng 2) | `getByTestId('daily-row-details')` hoặc `getByRole('button', { name: 'Chi tiết' })` | Spec FR-15; ẩn bằng `opacity: 0` nên dùng `hover()` rồi mới kiểm tra, **không** dùng `toBeHidden` |
+| ~~Dải tuần~~ (đã bỏ khỏi `/daily`, mục 0.2), thẻ thống kê, bộ lọc Hôm nay (vòng 2 và 3) | Thẻ thống kê: `getByTestId('daily-stats')`, `daily-heatmap`, `daily-heat-cell` (lọc theo `[data-date]`). Bộ lọc Hôm nay: `daily-filter`, `daily-filter-all` / `daily-filter-open` / `daily-filter-done`. Mục Đã xong của Hôm nay: `daily-done-toggle`. Gom tháng: `daily-month` (`data-month`), `daily-month-toggle`. `daily-week-day` và `daily-week-today` **chỉ còn ở Dashboard** | Spec FR-17, FR-20 |
+| Khối Dashboard (vòng 2) | `getByTestId('daily-week-today')`, `getByTestId('daily-week-day')` lọc theo `[data-date]`, kiểm tra `data-percent` (rỗng khi không có việc) | Spec FR-19 |
+| Nút timer (vòng 2) | `getByTestId('timer-start')`, `getByTestId('timer-running')` | Sẵn có của `TimerButton` |
 | Checkbox | `getByRole('checkbox', { name: 'Review chapter 4' })` | Tên truy cập = tiêu đề việc |
 | Ô thêm việc | `getByLabel('Thêm công việc')` | Nhãn `daily.addLabel` |
 | Khung chờ | `getByTestId('daily-loading')` | `data-testid="daily-loading"` |
@@ -425,11 +474,13 @@ Quy tắc tách dòng chỉ có ở FE: E2E là tầng tự động duy nhất (
 
 ### 5.9. Múi giờ
 
+> **Cập nhật 21/12/2026 (mục 0.1):** FE đã cố định múi giờ ứng dụng, `timezoneId` của trình duyệt không còn đổi ngày. TC-DLY-030 được **thay bằng TC-DLY-102** (mục 0.3); TC-DLY-031 và 032 **hủy**. Ba dòng dưới đây giữ lại để truy vết, **không viết thành test Playwright**.
+
 | ID | Tên (hành vi mong đợi) | Ưu tiên · Tầng · Tag | Dữ liệu / tiền điều kiện | Các bước | Kết quả mong đợi | Tham chiếu | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| TC-DLY-030 | Mốc nửa đêm ở UTC+7: `16:59:59Z` và `17:00:00Z` là hai ngày; ở UTC là một ngày | P0 · E2E<br>`@p0` | `B`. `page.clock` 14/12/2026 10:00 địa phương. Seed cho A: `Late task` lúc `2026-12-10 16:59:59` UTC; `Early task` lúc `2026-12-10 17:00:00` UTC. Chạy hai lần: `timezoneId: 'Asia/Ho_Chi_Minh'` và `'UTC'` (user và dữ liệu riêng từng lần) | (1) Mở `/daily` ở mỗi múi giờ | `Asia/Ho_Chi_Minh`: hai thẻ liền kề `10/12/2026` (có `Late task`) và `11/12/2026` (có `Early task`). `UTC`: một thẻ `10/12/2026` có cả hai việc. `data-date` đúng từng thẻ | §6, FR-2, R1, §10 UI#10 | Kiểm tra FE gửi `utc_offset` đúng và BE áp đúng; logic cắt ngày và biên giá trị ở PHPUnit TC-051 |
-| TC-DLY-031 | Offset âm: `America/Bogota` (UTC−5) | P1 · E2E<br>`@p1` | `B`. Seed cho A: `Late task` lúc `2026-12-11 04:59:59` UTC; `Early task` lúc `2026-12-11 05:00:00` UTC. Chạy `America/Bogota` và `UTC` | (1) Mở `/daily` | `America/Bogota`: hai thẻ liền kề `10/12/2026` (`Late task`) và `11/12/2026` (`Early task`). `UTC`: một thẻ `11/12/2026` | §6 (local = UTC + offset) | Bắt lỗi nhầm dấu: nếu tính ngược dấu, cả hai cặp mốc (TC-030, 031) cùng rơi vào một ngày và test fail |
-| TC-DLY-032 | Offset lớn nhất +14: `Pacific/Kiritimati` | P2 · E2E<br>`@p2` | `B`. Seed cho A: `Late task` lúc `2026-12-10 09:59:59` UTC; `Early task` lúc `2026-12-10 10:00:00` UTC. `timezoneId: 'Pacific/Kiritimati'` | (1) Mở `/daily` | Trang tải bình thường (FE gửi 840, BE chấp nhận, không 422); hai thẻ liền kề `10/12/2026` (`Late task`) và `11/12/2026` (`Early task`) | §5.1 (`between:-840,840`), §6 | Không có múi giờ thật ở −840 (thấp nhất −12:00 = −720): biên −840 chỉ ở PHPUnit TC-051 |
+| TC-DLY-030 | **[Thay bằng TC-DLY-102]** Mốc nửa đêm ở UTC+7: `16:59:59Z` và `17:00:00Z` là hai ngày; ở UTC là một ngày | P0 · E2E<br>`@p0` | `B`. `page.clock` 14/12/2026 10:00 địa phương. Seed cho A: `Late task` lúc `2026-12-10 16:59:59` UTC; `Early task` lúc `2026-12-10 17:00:00` UTC. Chạy hai lần: `timezoneId: 'Asia/Ho_Chi_Minh'` và `'UTC'` (user và dữ liệu riêng từng lần) | (1) Mở `/daily` ở mỗi múi giờ | `Asia/Ho_Chi_Minh`: hai thẻ liền kề `10/12/2026` (có `Late task`) và `11/12/2026` (có `Early task`). `UTC`: một thẻ `10/12/2026` có cả hai việc. `data-date` đúng từng thẻ | §6, FR-2, R1, §10 UI#10 | Kiểm tra FE gửi `utc_offset` đúng và BE áp đúng; logic cắt ngày và biên giá trị ở PHPUnit TC-051 |
+| TC-DLY-031 | **[Hủy 21/12/2026]** Offset âm: `America/Bogota` (UTC−5) | P1 · E2E<br>`@p1` | `B`. Seed cho A: `Late task` lúc `2026-12-11 04:59:59` UTC; `Early task` lúc `2026-12-11 05:00:00` UTC. Chạy `America/Bogota` và `UTC` | (1) Mở `/daily` | `America/Bogota`: hai thẻ liền kề `10/12/2026` (`Late task`) và `11/12/2026` (`Early task`). `UTC`: một thẻ `11/12/2026` | §6 (local = UTC + offset) | Bắt lỗi nhầm dấu: nếu tính ngược dấu, cả hai cặp mốc (TC-030, 031) cùng rơi vào một ngày và test fail |
+| TC-DLY-032 | **[Hủy 21/12/2026]** Offset lớn nhất +14: `Pacific/Kiritimati` | P2 · E2E<br>`@p2` | `B`. Seed cho A: `Late task` lúc `2026-12-10 09:59:59` UTC; `Early task` lúc `2026-12-10 10:00:00` UTC. `timezoneId: 'Pacific/Kiritimati'` | (1) Mở `/daily` | Trang tải bình thường (FE gửi 840, BE chấp nhận, không 422); hai thẻ liền kề `10/12/2026` (`Late task`) và `11/12/2026` (`Early task`) | §5.1 (`between:-840,840`), §6 | Không có múi giờ thật ở −840 (thấp nhất −12:00 = −720): biên −840 chỉ ở PHPUnit TC-051 |
 
 ### 5.10. Phân trang
 
@@ -528,9 +579,60 @@ Chỉ liệt kê ở dạng đề xuất, theo spec §10 (khối Backend). Cột
 
 E2E P0: 001, 003, 004, 005, 009, 012, 023, 030, 041. Tag `@smoke` (chạy ở cả 3 trình duyệt): 003, 004, 012. Tag `@i18n`: 007 (chạy lại ở `en`), 039. Tag `@mobile`: 040.
 
-Theo loại dữ liệu (mục 4.2): loại **B** (cần seed) có 11 test case: 007, 030 đến 036, 070, 071, 072; loại **D** (đồng hồ thật rồi dời đồng hồ trình duyệt, không cần seed) có 5: 008, 026, 028, 029, 069; còn lại là loại **A**.
+Theo loại dữ liệu (mục 4.2): loại **B** (cần seed) có 8 test case (sau mục 0.1): 007, 033 đến 036, 070, 071, 072; loại **D** (đồng hồ thật rồi dời đồng hồ trình duyệt, không cần seed) có 6 (thêm 104 sau mục 0.3): 008, 026, 028, 029, 069, 104; còn lại là loại **A**.
 
 Thay đổi so với bản đầu, do spec chốt D16 đến D24: TC-011 từ P2 lên P1 (đã là AC); TC-018 từ P2 lên P1 và từ "chờ làm rõ" thành mong đợi theo spec; TC-017 từ P1 xuống P2 (FE đã chặn nên chỉ còn ca giả lập 422); TC-055 đổi nội dung (giới hạn truy vấn theo `r`); TC-008, 026, 028, 029 chuyển từ loại B sang D; thêm TC-064 đến 078.
+
+### 5.20. Vòng 2 (phản hồi của chủ sản phẩm 15/12/2026)
+
+Bổ sung theo spec FR-14 đến FR-18: tìm và lọc ngày, sửa tiêu đề tại chỗ, nút chi tiết khi hover, ô thêm nhiều dòng, nút timer, bố cục hai cột. Các test case dưới đây **chưa chạy trên hệ thống thật**; số thứ tự nối tiếp mục 5.19.
+
+| ID | Tên (hành vi mong đợi) | Ưu tiên · Tầng · Tag | Dữ liệu / tiền điều kiện | Các bước | Kết quả mong đợi | Tham chiếu | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| TC-DLY-079 | Tìm theo tiêu đề thu hẹp danh sách và tiến độ ngày, xóa bộ lọc trả lại như cũ | P1 · E2E<br>`@p1` | `A`. 3 việc hôm nay (API): `Learn K6`, `Gym`, `k6 again`; tick `Gym` | (1) Mở `/daily`, gõ `k6` vào ô tìm (chờ ~300 ms). (2) Bấm `Xóa bộ lọc` | (1) Còn 2 dòng `Learn K6`, `k6 again`; thẻ Hôm nay ghi `Đã hoàn thành 0/2 công việc` (chỉ đếm việc khớp); có dòng gợi ý đang lọc; không có ô thêm việc. (2) Ô tìm rỗng, đủ 3 dòng, `1/3`, ô thêm việc xuất hiện lại | FR-14, D25 | Tìm chữ hoa/thường không phân biệt (theo collation DB); chỉ tìm trong tiêu đề, không tìm trong mô tả |
+| TC-DLY-080 | Tìm không có kết quả hiện thông báo; ký tự `%` và `_` được hiểu đúng nghĩa | P2 · E2E<br>`@p2` | `A`. 2 việc hôm nay: `100% done`, `100 items` | (1) Gõ `0%`. (2) Gõ `_`. (3) Gõ `zzz` | (1) Chỉ `100% done`. (2) Không có việc nào, thấy `Không có công việc nào khớp với bộ lọc.` (`daily-no-results`), không có thẻ Hôm nay rỗng. (3) Giống (2) | FR-14 | Ca `%`/`_` đã có test BE (TC-DLY-094); E2E chỉ cần một ca đại diện |
+| TC-DLY-081 | Lọc theo khoảng ngày (gồm cả hai đầu) chỉ liệt kê các ngày trong khoảng | P1 · E2E<br>`@p1` | Loại **B** (cần seed): việc ở 10/12, 11/12, 12/12, 13/12 và hôm nay | (1) Chọn `Từ ngày` 11/12 và `Đến ngày` 12/12. (2) Chọn `Từ ngày` = `Đến ngày` = 13/12. (3) Xóa bộ lọc | (1) Chỉ 2 thẻ 12/12 và 11/12, đều mở sẵn. (2) Chỉ thẻ 13/12. (3) Thẻ Hôm nay và các ngày cũ trở lại, ngày cũ thu gọn | FR-14, D26 | Phụ thuộc helper seed (mục 4.4). Có thể kết hợp tìm chữ và khoảng ngày |
+| TC-DLY-082 | `Đến ngày` trước `Từ ngày` báo lỗi tại ô và không gửi lọc | P2 · E2E<br>`@p2` | `A`. 1 việc hôm nay | (1) Chọn `Từ ngày` 14/12 rồi `Đến ngày` 10/12. (2) Sửa `Đến ngày` thành 15/12 | (1) Thấy `Ngày kết thúc phải sau hoặc bằng ngày bắt đầu`; không có request `task/daily` kèm `from`/`to`; danh sách như chưa lọc. (2) Hết lỗi, lọc có hiệu lực | FR-14 | Chặn request bằng `page.waitForRequest`/theo dõi, không chặn phản hồi |
+| TC-DLY-083 | Đang lọc thì không có ô thêm việc; thẻ Hôm nay không khớp thì không hiện | P2 · E2E<br>`@p2` | `A`. 1 việc hôm nay `Gym` | (1) Gõ `zzz`. (2) Gõ `Gym` | (1) Không có thẻ Hôm nay, không có ô thêm việc. (2) Thẻ Hôm nay chỉ có `Gym`, mở sẵn, không có ô thêm việc | FR-14 |  |
+| TC-DLY-084 | Bấm tiêu đề để sửa tại chỗ: Enter lưu, drawer không mở | P0 · E2E<br>`@p0` | `A`. 2 việc hôm nay: `Review chapter 4`, `Gym` | (1) Bấm tiêu đề `Gym`: thấy ô sửa, chữ được chọn sẵn. (2) Gõ `Gym 7am`, Enter. (3) Tải lại trang | (1) Có `daily-title-input`, drawer chưa mở. (2) Dòng ghi `Gym 7am`; không có toast thành công; thứ tự dòng không đổi; tiến độ không đổi. (3) Vẫn `Gym 7am` | FR-15, D27 | Lưu bằng `PATCH tasks/{id}`; hỏi chủ sản phẩm có cần toast thành công không (hiện không có) |
+| TC-DLY-085 | Sửa tại chỗ: Esc hủy, rỗng hoặc không đổi giữ nguyên, click ra ngoài thì lưu | P1 · E2E<br>`@p1` | `A`. 1 việc `Gym` | (1) Bấm tiêu đề, gõ thêm chữ, Esc. (2) Bấm tiêu đề, xóa hết chữ, Enter. (3) Bấm tiêu đề, Enter không đổi gì. (4) Bấm tiêu đề, gõ `Gym 2`, click ra vùng trống. (5) Sửa việc **đã tick** và việc ở **ngày cũ** (loại B) | (1) Giữ `Gym`, không request. (2) Giữ `Gym`, không request. (3) Không request. (4) Lưu `Gym 2`. (5) Sửa được như việc chưa tick | FR-15 | Gõ quá 255 ký tự bị `maxLength` chặn; Telex xem TC-DLY-092 |
+| TC-DLY-086 | Hover dòng hiện nút chi tiết, bấm mở drawer sửa của đúng việc | P1 · E2E<br>`@p1` | `A`. 2 việc hôm nay | (1) Di chuột vào dòng 1. (2) Bấm `Chi tiết`. (3) Đóng drawer. (4) Dùng Tab để focus vào dòng 2 | (1) Nút chi tiết hiện ở cuối dòng (chỉ dòng được hover). (2) Drawer mở đúng việc đó; bấm vào tiêu đề thì **không** mở drawer. (4) Nút hiện khi focus nằm trong dòng | FR-15 | Nút ẩn bằng `opacity`, nên dùng `toHaveCSS('opacity', ...)` |
+| TC-DLY-087 | Màn hình cảm ứng (không hover) luôn thấy nút chi tiết | P2 · E2E<br>`@mobile` | `A`. Project mobile (`hasTouch`), 1 việc | (1) Mở `/daily` | (1) Nút `Chi tiết` thấy ngay không cần hover; bấm mở drawer | FR-15 | Cần project Playwright mobile (Phase 0) |
+| TC-DLY-088 | Shift+Enter xuống dòng, Enter tạo mỗi dòng một việc theo thứ tự | P0 · E2E<br>`@p0` | `A`. User mới | (1) Click ô thêm, gõ `Review chapter 4`, Shift+Enter, `Write test plan`, Shift+Enter, `Gym`. (2) Enter | (1) Chưa có việc nào; ô có 3 dòng. (2) 3 dòng `Review chapter 4`, `Write test plan`, `Gym` theo thứ tự, `0/3`, toast `Đã thêm 3 công việc`, ô rỗng và vẫn có focus | FR-16, D29 | Việc tạo cùng giây vẫn đúng thứ tự (TC-DLY-054) |
+| TC-DLY-089 | Ô thêm nhiều dòng: dòng trống, một dòng, ký hiệu tự gõ, giới hạn | P1 · E2E<br>`@p1` | `A`. User mới | (1) Chỉ Shift+Enter rồi Enter. (2) Gõ `Gym`, Shift+Enter, Enter. (3) Gõ `- Gym`, Shift+Enter, dòng trống, Shift+Enter, `1. Pay`, Enter. (4) Gõ 1 dòng 256 ký tự, Enter. (5) Gõ 51 dòng, Enter | (1) Không request. (2) 1 việc `Gym`, không toast `Đã thêm`. (3) 2 việc `- Gym`, `1. Pay` (**không** bỏ ký hiệu khi gõ). (4) Không request, có toast báo dòng 1 quá dài, chữ còn nguyên. (5) Không request, toast báo tối đa 50, chữ còn nguyên | FR-16 | Dán nhiều dòng vẫn theo mục 5.4 (tạo ngay, có làm sạch ký hiệu) |
+| TC-DLY-090 | Nút timer cạnh ô tick: bắt đầu, đồng hồ chạy trên dòng, ẩn khi việc đã tick | P1 · E2E<br>`@p1` | `A`. 2 việc hôm nay. Chưa có timer đang chạy | (1) Bấm biểu tượng play ở `Write test plan`, chọn `Bấm giờ`/Pomodoro mặc định, bắt đầu. (2) Tick `Review chapter 4` | (1) Popover bắt đầu mở, sau khi bắt đầu thấy đồng hồ chạy (`timer-running`) ngay trên dòng đó, dòng kia vẫn có biểu tượng play. (2) Việc đã tick không còn biểu tượng play | FR-18, D28 | Quy tắc timer (một timer mỗi user...) thuộc phần timer, không test lại ở đây; dọn timer sau test |
+| TC-DLY-091 | **[Sửa theo mục 0.2: dải tuần `daily-week` thành thẻ thống kê `daily-stats`; ngày cũ gom theo tháng]** Bố cục phương án A: hai cột khi màn rộng (Hôm nay trái; dải tuần và ngày cũ phải), một cột khi hẹp; không bị giới hạn chiều rộng giữa trang | P2 · E2E<br>`@p2`<br>(dữ liệu loại **B**) | Loại **B** (có ngày cũ) và `A` (chỉ Hôm nay) | (1) Viewport 1440 px: mở `/daily`. (2) Viewport 900 px. (3) User chỉ có Hôm nay, viewport 1440 px | (1) Thẻ Hôm nay bên trái, dải tuần (`daily-week`) và các ngày cũ bên phải (so `boundingBox`: `x` khác nhau, cùng hàng đầu); nội dung chiếm hết vùng chính (lề trái bằng lề của Dashboard). (2) Một cột: Hôm nay, dải tuần, ngày cũ. (3) Vẫn hai cột (dải tuần ở cột phải) | FR-17 | Kiểm tra vị trí, không chụp ảnh so sánh |
+| TC-DLY-092 | Telex khi sửa tiêu đề và khi gõ nhiều dòng: Enter chốt chữ không lưu/tạo việc | P1 · Thủ công | Bộ gõ Telex/VNI, Chromium, Firefox, Safari | (1) Bấm tiêu đề, gõ `Tooi ddang hoc5` và Enter khi chữ cuối còn gạch chân. (2) Làm tương tự trong ô thêm nhiều dòng | (1) Enter chốt chữ, tiêu đề chưa lưu; Enter lần hai mới lưu. (2) Chưa tạo việc nào; Enter lần hai mới tạo | FR-15, FR-16 | Bổ sung cho TC-DLY-045 |
+
+**Đề xuất PHPUnit (đã được dev viết trong `DailyTaskTest`):**
+
+| ID | Kiểm tra | Ưu tiên · Tầng | Tham chiếu | Đối chiếu test hiện có |
+|---|---|---|---|---|
+| TC-DLY-093 | `q`: chỉ khớp tiêu đề, tổng mỗi ngày chỉ đếm việc khớp; `%` và `_` đúng nghĩa đen | P1 · PHPUnit | FR-14, §5.1 | **Đã có**: `DailyTaskTest::test_search_matches_title_only...`, `test_search_treats_percent_and_underscore_literally` |
+| TC-DLY-094 | `from`/`to` gồm cả hai đầu theo ngày địa phương với `utc_offset`; phân trang với con trỏ và kết thúc `next_before = null` | P1 · PHPUnit | FR-14, §5.1 | **Đã có**: `test_date_range_is_inclusive...`, `test_date_range_pages_with_the_cursor...` |
+| TC-DLY-095 | Kiểm tra tham số lọc: `to` < `from`, sai định dạng, `q` quá 100 ký tự → 422 | P2 · PHPUnit | FR-14, §5.1 | **Đã có**: `test_filter_validation` |
+
+Tổng vòng 2: E2E 13 (TC-079 đến 091) gồm P0 = 2 (084, 088), P1 = 6, P2 = 5 (trong đó 087 gắn `@mobile`); Thủ công 1 (TC-092, P1); PHPUnit 3 (093 đến 095; 2 P1, 1 P2). **Tổng sau vòng 2, chưa tính khối Dashboard và phương án A: 95 test case** (P0 = 18).
+
+**Thiết kế lại phương án A (FR-17, FR-20):**
+
+| ID | Tên (hành vi mong đợi) | Ưu tiên · Tầng · Tag | Dữ liệu / tiền điều kiện | Các bước | Kết quả mong đợi | Tham chiếu | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| TC-DLY-099 | Bộ lọc Tất cả / Chưa xong / Đã xong của thẻ Hôm nay chỉ đổi các dòng hiển thị, không đổi tiến độ | P1 · E2E<br>`@p1` | `A`. 10 việc hôm nay (API), tick 3 | (1) Mở `/daily`. (2) Bấm `Chưa xong`. (3) Bấm `Đã xong`. (4) Bấm `Tất cả`. (5) Với 0 việc chưa xong (tick hết), bấm `Chưa xong` | (1) Vòng tiến độ `30%`, `Đã hoàn thành 3/10 công việc`. (2) 7 dòng, tiến độ vẫn `3/10`. (3) 3 dòng. (4) 10 dòng. (5) Thấy `Không có công việc nào trong chế độ xem này.` | FR-20 | Bộ lọc `daily-filter-all/open/done`; chỉ hiện khi Hôm nay có việc và đang mở |
+| TC-DLY-100 | **[Thay bằng TC-DLY-103 đến 105, 21/12/2026: `daily-week` không còn trên `/daily`]** Dải 7 ngày: vòng % đúng, ngày không có việc bị vô hiệu, bấm ngày có việc mở và cuộn tới thẻ | P1 · E2E<br>`@p1` | Loại **B**: hôm nay 3/10, hôm qua 5/5, 2 ngày trước 0/2, các ngày cũ hơn trong tuần không có việc, một ngày xa 20 ngày trước | (1) Mở `/daily`. (2) Bấm nút hôm qua trong `daily-week`. (3) Bấm nút ngày không có việc | (1) 7 nút từ cũ đến mới, `data-percent` rỗng ×4, `0`, `100`, `30`; hôm qua hiện `✓`; nút Hôm nay có viền; tên truy cập dạng `T2 14/12: đã xong 5/5`. (2) Thẻ hôm qua mở rộng. (3) Nút bị `disabled`, không có gì thay đổi | FR-20 | Cần seed `created_at`. Dải ẩn khi đang lọc |
+| TC-DLY-101 | Thẻ Hôm nay có vòng tiến độ (`progressbar`, `aria-valuenow`), thẻ ngày cũ dùng thanh; Hôm nay rỗng thì không có vòng | P2 · E2E<br>`@p2` | `A`. User mới, rồi thêm 2 việc | (1) Mở `/daily`. (2) Thêm 2 việc, tick 1 | (1) Thẻ Hôm nay không có `progressbar`, thấy `Chưa có công việc`. (2) Vòng `aria-valuenow=50`, chữ `50%` | FR-17, D24 | Mỗi thẻ có đúng một `progressbar` |
+
+**Dashboard (FR-19):**
+
+| ID | Tên (hành vi mong đợi) | Ưu tiên · Tầng · Tag | Dữ liệu / tiền điều kiện | Các bước | Kết quả mong đợi | Tham chiếu | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| TC-DLY-096 | Dashboard: khối hoàn thành việc hằng ngày hiện % hôm nay và cập nhật khi tick | P1 · E2E<br>`@p1` | `A`. 5 việc hôm nay (API), tick 3 | (1) Mở Dashboard. (2) Sang `/daily`, tick việc thứ 4, quay lại Dashboard | (1) Khối `Hoàn thành việc hằng ngày`: số lớn `60%`, dòng `Hôm nay: đã xong 3/5 công việc`; cột cuối (`daily-week-day`, `data-date` hôm nay) có `data-percent="60"`. (2) `80%` | FR-19, D30 | Mở rộng thêm: hôm nay chưa có việc thì `–` và `Hôm nay chưa có công việc` |
+| TC-DLY-097 | Dashboard: 7 ngày liền kề, ngày không có việc là `–`, ngày 100% có dấu tích | P1 · E2E<br>`@p1` | Loại **B** (seed): hôm nay 3/5; hôm qua 5/5; hôm kia 0/2; 4 ngày cũ hơn không có việc | (1) Mở Dashboard | (1) Đúng 7 cột, cũ nhất bên trái; `data-percent` từ trái sang phải: rỗng ×4, `0`, `100`, `60`; cột hôm qua có biểu tượng tích; mỗi cột có tên truy cập dạng `T2 14/12: đã xong 3/5 công việc (60%)` | FR-19 | Việc ngoài 7 ngày không ảnh hưởng |
+| TC-DLY-098 | Dashboard: khối daily lỗi thì chỉ khối đó báo lỗi, các khối còn lại vẫn hiện | P2 · E2E<br>`@p2` | `A`. Chặn `GET .../task/daily` bằng `page.route` trả 500 (chỉ để ép lỗi) | (1) Mở Dashboard. (2) Bỏ chặn, bấm `Thử lại` trong khối | (1) Khối daily hiện cảnh báo và `Thử lại`; thẻ thống kê và các khối khác vẫn hiện. (2) Khối hiện dữ liệu | FR-19 |  |
+
+Tính thêm: 3 E2E (P1 ×2, P2 ×1), hook `daily-week-today`, `daily-week-day` (với `data-date`, `data-percent`). Tổng toàn tài liệu: **101 test case** (P0 = 18; phương án A thêm TC-099 đến 101, 3 E2E: P1 ×2, P2 ×1).
+
+Tác động lên test case cũ: TC-DLY-009, 010, 011, 073 mô tả ô thêm việc một dòng (Enter thêm, giới hạn 255 bằng `maxLength`, ô vẫn bật khi chờ): nay ô là nhiều dòng, **không còn `maxLength`**, ô bị `disabled` khi đang gửi, và quá 255 ký tự được báo bằng toast, không bị chặn lúc gõ; TC-DLY-010 bước (5) và TC-DLY-011 phải viết lại khi làm E2E. Dòng việc nay có thêm nút timer và nút chi tiết; bấm tiêu đề **không còn** mở drawer (TC-DLY-022 ở mục 5.6 mô tả bấm tiêu đề mở drawer phải đổi sang bấm `Chi tiết`).
 
 ## 6. Ma trận truy vết
 
@@ -551,9 +653,9 @@ Thay đổi so với bản đầu, do spec chốt D16 đến D24: TC-011 từ P2
 | FR-13 | Quyền riêng tư và mã lỗi (chỉ cô lập feed; 403 do `TaskAuthorizationTest`) | 041, 042; PHPUnit 048, 062 |
 | §3.3, §3.2 | Luật phạm vi, người được giao đã xóa mềm, hồi tố, hiệu ứng phụ | 001, 023, 024, 026, 044; PHPUnit 049, 050, 060, 063, 075 |
 | §3.4, D5, R4 | Index (có điều kiện), số truy vấn | PHPUnit 055, 056 |
-| §5.1 `GET /api/task/daily` | Offset, phân trang, thứ tự, hình dạng dòng | PHPUnit 051, 052, 053, 054 (+ E2E 030 đến 036) |
+| §5.1 `GET /api/task/daily` | Offset, phân trang, thứ tự, hình dạng dòng | PHPUnit 051, 052, 053, 054 (+ E2E 033 đến 036, 102) |
 | §5.2 `POST /api/task/daily` | Tạo hàng loạt (`createDaily`, savepoint, thứ tự `id`) | PHPUnit 057, 058, 059, 074, 077, 078; E2E 012, 016, 017, 066 |
-| §6 (6.1, 6.2, 6.4 đến 6.6) | Ngày, múi giờ, `utc_offset`, Hôm nay | 030, 031, 032, 029; PHPUnit 051, 061 |
+| §6 (6.1, 6.2, 6.4 đến 6.6) | Ngày, múi giờ, `utc_offset`, Hôm nay | 102 (thay 030; 031, 032 hủy), 029; PHPUnit 051, 061 |
 | §6.3, D16 | Thuật toán gom ngày: chunk K = 1.000, `ceil(r / K) + 6` truy vấn | PHPUnit 053, 055, 076 |
 | §7 | i18n, responsive, hook bắt buộc (tên checkbox, `aria-valuenow`, `daily-all-done`, `aria-expanded`, `daily-loading`, `aria-current`, nhãn ô nhập) | 039, 040, 068, 069, 038, 043; dùng làm locator ở 004, 005, 009 |
 | §8.1 | Sidebar, route | 043, 042 |
@@ -577,8 +679,8 @@ Thay đổi so với bản đầu, do spec chốt D16 đến D24: TC-011 từ P2
 | # | Phụ thuộc | Chặn | Ai |
 |---|---|---|---|
 | 1 | Tính năng cài đặt xong. BE có thể ra trước FE (spec §15; kế hoạch PM: T1 đến T4 ở BE): PHPUnit TC-048 đến 063 và 074 đến 078 viết được ngay khi BE xong | Mọi E2E | Dev |
-| 2 | **Nền Playwright tối thiểu** (kế hoạch PM T14; trích từ Giai đoạn 0 của [01-test-strategy.md](01-test-strategy.md), mục 3): `baseURL`, `locale`, `timezoneId`, fixture đăng nhập, helper API. **Giai đoạn 0 đầy đủ** (project mobile, `@smoke` ở Firefox/WebKit, CI) cho phần 2 | Phần 1; phần 2 | Test lead |
-| 3 | **Helper seed `created_at`** (mục 4.4; kế hoạch PM đề xuất lệnh artisan T4 phía BE và helper T15 phía Playwright, chưa làm) | Loại B: 007, 030 đến 036, 070, 071, 072 | Dev và test lead |
+| 2 | **Nền Playwright tối thiểu** (kế hoạch PM T14; trích từ Giai đoạn 0 của [01-test-strategy.md](../01-test-strategy.md), mục 3): `baseURL`, `locale`, `timezoneId`, fixture đăng nhập, helper API. **Giai đoạn 0 đầy đủ** (project mobile, `@smoke` ở Firefox/WebKit, CI) cho phần 2 | Phần 1; phần 2 | Test lead |
+| 3 | **Helper seed `created_at`** (mục 4.4; kế hoạch PM đề xuất lệnh artisan T4 phía BE và helper T15 phía Playwright, chưa làm) | Loại B: 007, 033 đến 036, 070, 071, 072, 081, 097, 105 phần (4), 106 | Dev và test lead |
 | 4 | Hook kiểm thử **bắt buộc** (spec §7, D24; mục 4.7) được FE cài đặt | 004, 005, 038, 043, 068, 069 | Dev |
 | 5 | Quyết định D3, D9, D12 (mục 1.5) | 002, 021, 025 | Chủ sản phẩm |
 | 6 | Điểm còn mở ở mục 8.2 (O5 trở đi; O2 đến O4 đã chốt ngày 14/12) | 069, 010, 066, 005 | Dev |
@@ -597,10 +699,11 @@ Cách chia hai phần khớp với kế hoạch PM (T16 là phần 1, T17 là ph
 2. P0: TC-001, 005, 009, 023, 041.
 3. P1 loại A: TC-002, 006, 010, 011, 013, 015, 016, 018, 019, 022, 024, 025, 027, 039, 043, 064, 065, 066, 067. P1 loại D: TC-008, 028, 029.
 4. P2: TC-014, 021, 042, 044, 068; loại D: TC-026, 069.
+5. Thêm theo mục 0 (21/12/2026): **TC-102 (P0, loại A, thay TC-030)** đưa vào nhóm P0 ở mục 2; P1: TC-103, 107 (loại A), TC-104 (loại D), TC-105 phần (1) đến (3); sửa các bước của TC-004, 005, 006, 019, 022 theo mục 0.2 (mục Đã xong thu gọn) trước khi viết.
 
 Kế hoạch PM đề nghị bỏ khỏi E2E các kịch bản spec #9, #14, #17 (PHPUnit đã phủ, một quy tắc một tầng): tương ứng TC-001, 008, 044. Test lead quyết định; nếu bỏ thì cập nhật mục 5.19 và mục 6, và thêm vào PHPUnit ca "việc chưa xong của hôm qua chỉ ở ngày của nó" (mục 6).
 
-**E2E phần 2: loại B (seed), mobile, trạng thái lỗi và đang tải, `@smoke` ở Firefox và WebKit** (cần (3) và Giai đoạn 0 đầy đủ; 17 test case): TC-030 (P0, múi giờ) trước, rồi 031, 007, 033, 034, 035, 071, 072, 037, 040; P2: 032, 036, 070, 017, 020, 038, 073. Nhóm rủi ro cao nhất ("sai ngày") nằm ở phần 2 nên phải chốt helper seed **sớm**, không để cuối. Viết loại A, D và B ở **tệp spec riêng** để không trộn (mục 4.2).
+**E2E phần 2: loại B (seed), mobile, trạng thái lỗi và đang tải, `@smoke` ở Firefox và WebKit** (cần (3) và Giai đoạn 0 đầy đủ; 17 test case): TC-007 trước, rồi 033, 034, 035, 071, 072, 037, 040; P2: 036, 070, 017, 020, 038, 073; thêm TC-105 phần (4), TC-106, TC-081, TC-097 (cần ngày cũ). TC-030 đến 032 đã chuyển hoặc hủy (mục 0.1). Rủi ro "sai ngày" nay có một ca P0 **không cần seed** (TC-102) ở phần 1; helper seed vẫn cần cho ngày cũ và phân trang nhưng không còn là điều kiện để phủ rủi ro cao nhất. Viết loại A, D và B ở **tệp spec riêng** để không trộn (mục 4.2).
 
 **Thủ công:** TC-045 (IME), 046 (dán thật), 047 (dùng thử trọn ngày): làm trong đợt kiểm thử đầu tiên khi FE xong, kết quả đối chiếu lại với TC-013, 018 và mục 8.
 
@@ -639,7 +742,7 @@ Spec thuộc BE nên tester **không sửa**. Mục này gồm hai phần: cái 
 | O4 | Đã chốt (14/12) | Spec §10 UI#18 đã sửa thành 15 ngày (đúng 14 ngày thì không có nút "Tải thêm", FR-2) | TC-072 | |
 | O5 | Thiếu | (1) Nút mở/thu gọn: `aria-label` theo trạng thái nào (mở thì tên nào) chưa nêu, chỉ nêu cặp khóa `daily.expand`/`daily.collapse`; (2) `maxLength` của ô thêm đếm đơn vị UTF-16 còn FE khi dán và server đếm code point: gõ 255 emoji bị chặn từ khoảng 127 ký tự, chặt hơn đường dán (không sai, nhưng không nhất quán); (3) thanh tiến độ chưa nêu tên truy cập | TC-069, 010, 066, 005 | Dev |
 | O6 | Khả năng test | Sau khi FE chặn dòng trống và dòng quá 255 ký tự, **không còn cách gây 422 thật từ giao diện**: ca "422" của kịch bản #18 chỉ kiểm tra được bằng phản hồi giả (TC-017); tất cả hoặc không và 422 thật do PHPUnit | TC-017; PHPUnit 058, 074, 077 | Test lead đồng ý |
-| O7 | Khả năng test | (1) Test loại A và D chạy sát nửa đêm theo `timezoneId` chập chờn (mục 4.2); (2) biên `utc_offset` −840 và DST không mô phỏng được trên trình duyệt; (3) lệch đồng hồ thật giữa máy và server (R2) chỉ mô phỏng được bằng thẻ ngày tương lai (TC-070) | TC-003, 004, 030 đến 032, 070 | Test lead |
+| O7 | Khả năng test | (1) Test loại A và D chạy sát nửa đêm **theo múi giờ ứng dụng** chập chờn (mục 4.2); (2) biên `utc_offset` (±840, DST) không mô phỏng được ở E2E: FE luôn gửi offset của múi giờ ứng dụng (mục 0.1), để PHPUnit; (3) lệch đồng hồ thật giữa máy và server (R2) chỉ mô phỏng được bằng thẻ ngày tương lai (TC-070) | TC-003, 004, 070, 102 | Test lead |
 | O8 | Phụ thuộc | Setup giao việc cần B là thành viên project. Hiện thêm thành viên là có ngay; khi tính năng lời mời chờ chấp nhận vào (00-test-object, mục 3.4, câu hỏi 5), helper phải đổi cho TC-001, 023, 024, 026, 041 | Các TC trên | Dev, test lead |
 | O9 | Thiếu | Dán hai lần cùng danh sách tạo việc trùng tiêu đề: spec không có ràng buộc duy nhất và không nói gì; test mặc định cho phép trùng | Không test case nào kiểm tra việc trùng tiêu đề; nếu BA muốn chặn hoặc cảnh báo thì thêm test case | BA |
 
