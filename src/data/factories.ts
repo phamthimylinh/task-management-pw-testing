@@ -1,1 +1,1 @@
-const uniqueName = (prefix: string) => `${prefix}-${Date.now()}`;
+export const uniqueName = (prefix: string) => `${prefix}-${Date.now()}`;
