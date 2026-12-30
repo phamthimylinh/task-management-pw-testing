@@ -1,1 +1,1 @@
-const menuAvatar = () => {}
+export const menuAvatar = () => {}

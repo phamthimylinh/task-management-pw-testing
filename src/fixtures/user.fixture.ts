@@ -1,1 +1,2 @@
-import { test as base } from '@playwright/test';
+// 1 user riêng cho mỗi test, page đã đăng nhập (chưa viết)
+export {};

@@ -1,6 +1,5 @@
 import {test, expect} from '@playwright/test';
 import { AUTH_FILES } from '@/config/paths';
-import { accounts } from '@/config/env';
 
 test.use({ storageState: AUTH_FILES.user }); 
 
